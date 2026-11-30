@@ -86,6 +86,16 @@ jobs:
           # touched here. TAG is expanded locally by the runner before send.
           ssh -i ~/.ssh/id_deploy "$DEPLOY_USER@$HOST" bash -s <<EOF
           set -euo pipefail
+          # Box B's shared deploy lock, the one alfa-world's deploys and its
+          # nightly image cleanup take. Without it our pull can race another
+          # project's image prune ("lease does not exist: not found"). Opened
+          # read-only when it already exists (flock works on that, and /tmp is
+          # sticky so another user's file may not be writable); created
+          # otherwise. Held until this script exits. Waits 15 minutes, then
+          # deploys without the lock, as it did before, rather than failing.
+          LOCK=/tmp/alfa-world-deploy.lock
+          if [ -e "\$LOCK" ]; then exec 9<"\$LOCK"; else exec 9>>"\$LOCK"; fi
+          flock -w 900 9 || echo "::warning::waited 15 min for \$LOCK; deploying without it"
           cd /opt/stack/stripe-to-fortnox
           echo "IMAGE_TAG=$TAG" > .env
           docker compose pull
