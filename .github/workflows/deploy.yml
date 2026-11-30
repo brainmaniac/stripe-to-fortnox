@@ -94,8 +94,11 @@ jobs:
           # otherwise. Held until this script exits. Waits 15 minutes, then
           # deploys without the lock, as it did before, rather than failing.
           LOCK=/tmp/alfa-world-deploy.lock
-          if [ -e "\$LOCK" ]; then exec 9<"\$LOCK"; else exec 9>>"\$LOCK"; fi
-          flock -w 900 9 || echo "::warning::waited 15 min for \$LOCK; deploying without it"
+          if { [ -e "\$LOCK" ] && exec 9<"\$LOCK"; } 2>/dev/null || { exec 9>>"\$LOCK"; } 2>/dev/null; then
+            flock -w 900 9 || echo "::warning::waited 15 min for \$LOCK; deploying without it"
+          else
+            echo "::warning::cannot open \$LOCK; deploying without it"
+          fi
           cd /opt/stack/stripe-to-fortnox
           echo "IMAGE_TAG=$TAG" > .env
           docker compose pull
